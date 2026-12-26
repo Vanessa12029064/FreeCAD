@@ -1,0 +1,39 @@
+import FreeCAD as App, Part
+# Open Solar_AC_Unit.FCStd and make its tab active first.
+source = App.ActiveDocument
+unit = getattr(source, 'Air_Conditioning__outdoor_unit_', None)
+if unit is None:
+    raise ValueError("Select the original Solar_AC_Unit document first")
+shape = unit.Shape.copy()
+bounds = shape.optimalBoundingBox()
+gap, width, depth, height, wall = 150, 200, 100, 300, 2  # mm
+if gap <= 0 or min(width, height) <= 2*wall or depth <= 60:
+    raise ValueError("Check clearance, wall and cassette depth")
+doc = App.newDocument("EcoLoop")
+ref = doc.addObject("Part::Feature","ACReference")
+ref.Shape = shape
+x, y, z = bounds.XMax+gap, bounds.Center.y-depth/2, bounds.Center.z-height/2
+def box(name, sizes, origin, color):
+    obj = doc.addObject("Part::Box", name)
+    obj.Length, obj.Width, obj.Height = sizes
+    obj.Placement = App.Placement(App.Vector(*origin), App.Rotation())
+    if App.GuiUp:
+        obj.ViewObject.ShapeColor = color
+    return obj
+
+metal = (0.65,0.72,0.74)
+for i in (0,1):
+    box("Rail", (wall,depth,height), (x+i*(width-wall),y,z), metal)
+    box("Plate", (width-2*wall,depth,wall), (x+wall,y,z+i*(height-wall)), metal)
+# Air path parallel to Y. Colored blocks represent allocated volumes.
+for name,offset,thickness,color in [
+    ("Sorbent",0,40,(0.15,0.65,0.48)),
+    ("HeatExchanger",40,20,(0.94,0.52,0.17)),
+    ("Blower",60,depth-60,(0.28,0.42,0.55))]:
+    box(name,(width-2*wall,thickness,height-2*wall),(x+wall,y+offset,z+wall),color)
+box("PV",(400,300,15),(x,y-100,z+height+100),(0.08,0.20,0.40))
+doc.recompute()
+if App.GuiUp:
+    import FreeCADGui as Gui
+    Gui.activeDocument().activeView().viewAxonometric()
+    Gui.activeDocument().activeView().fitAll()

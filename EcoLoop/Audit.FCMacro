@@ -1,0 +1,19 @@
+import FreeCAD as App
+doc = App.ActiveDocument
+ac = doc.getObject("ACReference")
+if ac is None:
+    raise ValueError("Select the EcoLoop document")
+b = ac.Shape.optimalBoundingBox()
+parts = [o for o in doc.Objects if o.TypeId == "Part::Box"]
+if len(parts) != 8:
+    raise ValueError("Expected eight retrofit boxes")
+gap = min(o.Shape.BoundBox.XMin for o in parts)-b.XMax
+if gap <= 0:
+    raise ValueError("No positive X clearance")
+for i,a in enumerate(parts):
+    for other in parts[:i]:
+        if a.Shape.common(other.Shape).Volume > 1e-5:
+            raise ValueError(a.Name+" overlaps "+other.Name)
+mass = sum(o.Shape.Volume for o in parts if o.Name.startswith(("Rail","Plate")))*2700e-9
+App.Console.PrintMessage("AC %.3f x %.3f x %.3f mm | gap %.2f mm | aluminum %.4f kg | no box overlaps\n" %
+                         (b.XLength,b.YLength,b.ZLength,gap,mass))

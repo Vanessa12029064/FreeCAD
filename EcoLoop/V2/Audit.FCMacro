@@ -1,0 +1,19 @@
+import FreeCAD as A
+doc=A.ActiveDocument
+def audit():
+    parts=[o for o in doc.Objects if hasattr(o,'Finish')]
+    b=doc.ACReference.Shape.optimalBoundingBox()
+    assert abs(b.XLength-844)<.1 and abs(b.YLength-378)<.1 and abs(b.ZLength-572.396)<.1
+    for obj in parts:
+        if obj.Name!='ACReference':
+            assert not obj.Shape.isNull() and obj.Shape.isValid(),obj.Label
+    cores=[o for o in parts if 'open cells' in o.Label]
+    assert len(cores)==2
+    for o in cores:
+        n=int(o.Label.split()[2])
+        assert len(o.Shape.Faces)==6+6*n
+    assert cores[0].Shape.BoundBox.ZMin>cores[1].Shape.BoundBox.ZMax
+    msg='Upright AC %.2f x %.2f x %.2f mm. %d new shapes valid. Two separate cores.\n'%(b.XLength,b.YLength,b.ZLength,len(parts)-1)
+    A.Console.PrintMessage(msg)
+    return msg
+audit()

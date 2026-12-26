@@ -1,0 +1,172 @@
+# Run with the original Solar_AC_Unit active, or a V2 document with Design sheet.
+import FreeCAD as A, Part as P, math as m
+V=A.Vector
+src=A.ActiveDocument
+params=[('TiltDeg',25,10,30),('CellPitch',16,12,24),('FinPitch',5,4,12),('Gap',178,160,320),('CollectorWidth',600,520,640),('CoreDepth',120,90,140)]
+if hasattr(src,'ACReference'):
+    ac=src.ACReference.Shape.copy()
+    values=[float(src.Design.get('B'+str(i))) for i in range(1,7)]
+else:
+    ac=src.Air_Conditioning__outdoor_unit_.Shape.copy()
+    ac.rotate(V(),V(1,0,0),90) # source Y is vertical, grille faces +Z
+    ac.translate(V(0,0,32.3961))
+    values=[p[1] for p in params]
+for v,(k,_,lo,hi) in zip(values,params):
+    if not lo<=v<=hi: raise ValueError(k)
+tilt,pitch,step,gap,W,D=values
+d=A.newDocument('EcoLoop_V2')
+sheet=d.addObject('Spreadsheet::Sheet','Design')
+for i,((key,_,lo,hi),v) in enumerate(zip(params,values),1):
+    for c,t in zip('ABCD',[key,v,lo,hi]):sheet.set(c+str(i),str(t))
+sheet.setColumnWidth('A',160)
+silver='b7ccd4'; navy='243c52'; blue='2989cc'; hot='ed7237'; green='078565'; gold='ffb337'; teal='16b9a3'
+def group(name):
+    global g
+    g=d.addObject('App::DocumentObjectGroup','Module');g.Label=name
+def box(x,y,z,a,b,c):return P.makeBox(a,b,c,V(x,y,z))
+def rod(a,b,r):
+    u=V(*b)-V(*a)
+    return P.makeCylinder(r,u.Length,V(*a),u)
+def rot(s,a,axis,deg):
+    s.rotate(V(*a),V(*axis),deg)
+    return s
+def item(label,color,s,shift=(0,0,0),cover=False,alpha=0,name='Detail'):
+    if isinstance(s,list):s=P.Compound(s)
+    o=d.addObject('Part::Feature',name);g.addObject(o);o.Label=label;o.Shape=s
+    for typ,key,val in [('Vector','Explode',V(*shift)),('Bool','Skin',cover),('String','Finish',color),('Integer','OpacityLoss',alpha)]:
+        o.addProperty('App::Property'+typ,key,'Display');setattr(o,key,val)
+    o.Visibility=not cover
+    if A.GuiUp:
+        o.ViewObject.ShapeColor=tuple(int(color[j:j+2],16)/255 for j in (0,2,4))
+        o.ViewObject.Transparency=alpha
+        o.ViewObject.DisplayMode='Shaded'
+    return o
+def path(pts,r):
+    return [rod(a,b,r) for a,b in zip(pts,pts[1:])]+[P.makeSphere(r,V(*p)) for p in pts[1:-1]]
+def rim(x,y,z,w,l,h,t):
+    return box(x,y,z,w,l,h).cut(box(x+t,y-1,z+t,w-2*t,l+2,h-2*t))
+group('01   Condenser reference')
+item('AC • upright copy','d1dce1',ac,name='ACReference')
+X=422+gap
+C=X+180
+group('02   Reclaimed aluminium cage')
+for x in (X,X+340):
+    for y in (-320,-20):
+        item('Slotted upright',silver,box(x,y,24,20,20,696).cut(box(x+7,y-1,23,6,5,698)))
+        item('Foot and stud',navy,[rod((x+10,y+10,0),(x+10,y+10,9),19),rod((x+10,y+10,9),(x+10,y+10,24),7)])
+for z in (24,209,445,700):
+    item('Cross rails',navy,[box(X+20,y,z,320,20,20) for y in (-320,-20)]+[box(x,-300,z,20,280,20) for x in (X,X+340)])
+    item('Cap screws',silver,[rod((x,-324,z+10),(x,-320,z+10),5) for x in (X+32,X+328)])
+for x,dx in [(X-2,-240),(X+360,240)]:
+    panel=box(x,-298,27,2,276,689)
+    ports=[(-158,124,12)] if dx>0 else [(y,z,10) for y in (-120,-190) for z in (126,343,582)]
+    for y,z,r in ports:panel=panel.cut(rod((x-1,y,z),(x+3,y,z),r))
+    item('Service cheek',blue,panel,(dx,0,0),True)
+item('Roof',silver,box(X,-320,720,360,320,3))
+item('Base pan',silver,box(X+20,-300,44,320,280,3))
+for i,z in enumerate([582,343]):
+    tag='AB'[i]; color=[teal,gold][i]; pull=(0,-370-140*i,0)
+    group('0%d   Cartridge %s • '%(3+i,tag)+['capture','regeneration'][i])
+    item('Rail carriers',navy,[box(x,-300,z-100,10,280,10) for x in (C-160,C+150)])
+    item('Rail hangers',silver,[box(x,y,z-100,10,20,700-z+100 if not i else 445-z+100) for x in (C-160,C+150) for y in (-320,-20)])
+    item('Slide rails '+tag,silver,[box(x,-300,z-100,26,280,10) for x in (C-150,C+124)])
+    sleeve=rim(C-130,-220,z-90,260,D,180,10)
+    sleeve=sleeve.cut(rod((C+119,-158,z),(C+131,-158,z),5))
+    item('Thermal sleeve '+tag,color,sleeve,pull)
+    item('Face seal '+tag,navy,rim(C-130,-224,z-90,260,4,180,7),pull)
+    # A single perforated planar face is extruded to avoid hundreds of Boolean cuts.
+    def polygon(points):
+        a=[V(x,-220,h) for x,h in points]
+        return P.makePolygon(a+[a[0]])
+    outer=polygon([(C-120,z-80),(C+120,z-80),(C+120,z+80),(C-120,z+80)])
+    holes=[]
+    for j in range(-10,11):
+        for k in range(-14,15):
+            x=C+pitch*(k+.5*(j%2));h=z+j*pitch*.8660254
+            if abs(x-C)+pitch*.5>119 or abs(h-z)+pitch*.58>79:continue
+            r=(pitch-1.8)/m.sqrt(3)
+            holes.append(polygon([(x+r*m.sin(a*m.pi/3),h+r*m.cos(a*m.pi/3)) for a in range(6)]))
+    core=P.Face([outer]+holes).extrude(V(0,D,0))
+    assert core.isValid() and len(core.Faces)==2+4+6*len(holes)
+    item(tag+' • '+str(len(holes))+' open cells',color,core,pull)
+    item('Drawer grip '+tag,silver,path([(C-48,-224,z-84),(C-48,-249,z-84),(C+48,-249,z-84),(C+48,-224,z-84)],5),pull)
+    group('0%d   Air circuit '%(5+i)+tag)
+    item('Transition gasket '+tag,navy,rim(C-130,-304,z-90,260,4,180,5),(0,-715,0),True)
+    item('Intake throat '+tag,navy,rim(C-130,-300,z-90,260,76,180,5),(0,-720,0),True)
+    item('Intake bezel '+tag,color,rim(C-158,-323,z-108,316,19,216,22),(0,-820,0),True)
+    item('Weather vanes '+tag,silver,[rot(box(C-136,-319,h,272,16,2),(C,-311,h),(1,0,0),32) for h in range(z-80,z+81,20)],(0,-830,0),True)
+    item('Prefilter '+tag,blue,[box(x,-295,z-84,2,3,168) for x in range(int(C)-120,int(C)+121,10)],(0,-770,0),True)
+    # Air gates open edge-on in A and closed across B.
+    for y in (-270,-207+D):
+        item('Isolation '+tag+(' closed' if i else ' open'),blue,[rot(box(C-125,y-1,z-85+17*n,250,2,17),(C,y,z-76.5+17*n),(1,0,0),0 if i else 90) for n in range(10)],(0,-690 if y<-220 else 250,0),y<-220)
+    item('Treated air plenum '+tag,navy,rim(C-130,-220+D,z-90,260,200-D,180,5),(0,200,0))
+    item('Fan shroud '+tag,blue,box(C-130,-20,z-90,260,20,180).cut(rod((C,-21,z),(C,1,z),72)),(0,310,0))
+    item('Fan hub '+tag,navy,rod((C,-20,z),(C,0,z),19),(0,360,0))
+    blade=P.Face(P.makePolygon([V(C+x,-12,z+h) for x,h in [(17,-6),(43,-4),(62,6),(62,24),(42,14),(17,6),(17,-6)]])).extrude(V(0,5,0))
+    item('Seven swept vanes '+tag,silver,[rot(blade.copy(),(C,0,z),(0,1,0),n*360/7) for n in range(7)],(0,360,0))
+    item('Gas pickup '+tag,green,rod((C+120,-158,z),(C+131,-158,z),4))
+    item('Product branch '+tag,green,path([(C+130,-158,z),(C+156,-158,z),(C+156,-158,152)],6) if i else path([(C+130,-158,z),(C+156,-158,z),(C+156,-158,343)],6))
+    item('Gas valve '+tag+(' open' if i else ' shut'),green if i else navy,rod((C+135,-158,z),(C+149,-158,z),11))
+group('08   Product • external mineralization interface')
+item('Moisture knockout',green,[rod((C+144,-158,72),(C+144,-158,152),28),rod((C+156,-158,152),(C+156,-158,165),12)])
+item('Sample port',gold,rod((C+156,-158,80),(C+156,-206,80),5))
+item('CO2 product stub',green,rod((C+166,-158,124),(C+250,-158,124),9))
+item('Outlet flange',silver,rod((C+240,-158,124),(C+250,-158,124),19).cut(rod((C+239,-158,124),(C+251,-158,124),9)))
+item('Lower service door',blue,box(X+20,-323,45,320,3,163),(0,-320,0),True)
+item('Quarter turns',silver,[rod((x,-330,175),(x,-323,175),7) for x in (X+45,X+315)],(0,-320,0),True)
+group('09   Solar thermal • tilt cradle')
+def solar(s):return rot(s,(C,-160,855),(1,0,0),tilt)
+L=C-W/2
+for x in (C-145,C+145):
+    item('Triangular stay',silver,[rod((x,y,723),(x,-160,844),10) for y in (-280,-40)])
+    item('Pivot pin',navy,rod((x-22,-160,844),(x+22,-160,844),11))
+    item('Hinge saddle',silver,solar(box(x-10,-172,837,20,24,18)))
+item('Tray',navy,solar(box(L,-385,855,W,450,4)))
+item('Collector perimeter',silver,solar(box(L,-385,859,W,450,39).cut(box(L+12,-373,858,W-24,426,42))))
+item('Insulation','cab18a',solar(box(L+12,-373,859,W-24,426,10)),(0,0,90))
+item('Absorber','13293e',solar(box(L+12,-373,869,W-24,426,3)),(0,0,165))
+item('Parallel risers',hot,[solar(rod((L+37,-340+36*j,878),(L+W-37,-340+36*j,878),5)) for j in range(11)],(0,0,235))
+item('Headers',gold,[solar(rod((x,-357,878),(x,36,878),9)) for x in (L+37,L+W-37)],(0,0,235))
+item('Glazing','91d6ed',solar(box(L+12,-373,891,W-24,426,6)),(0,0,335),False,82)
+group('10   Plume edge • position HR01')
+# Local coordinates are measured from the lower left corner of each fin pack.
+def hx(s,label,c):
+    s.translate(V(100,-465,205))
+    item(label,c,s,(-70,-200,0))
+fin=box(0,0,0,1,60,180)
+for j in range(6):
+    fin=fin.cut(rod((-1,30,15+30*j),(2,30,15+30*j),6))
+fins=[]
+for j in range(int(300/step)):
+    f=fin.copy(); f.translate(V(j*step,0,0));fins.append(f)
+hx(P.Compound(fins),'Perforated fins',silver)
+hx(P.Compound([rod((0,30,15+30*j),(300,30,15+30*j),6) for j in range(6)]),'Six passes',hot)
+bends=[]
+for j in range(5):
+    x=300 if j%2 else 0
+    bend=P.makeTorus(15,6,V(x,30,30+30*j),V(0,1,0),-180,180,180)
+    if bend.BoundBox.Center.x*(1 if x else -1)<0 or (x and bend.BoundBox.Center.x<x):rot(bend,(x,30,30+30*j),(0,1,0),180)
+    bends.append(bend)
+hx(P.Compound(bends),'Return elbows',hot)
+hx(P.Compound([box(x,0,-185,14,60,185) for x in (12,274)]+[box(x-10,-12,-195,34,84,10) for x in (12,274)]),'Pedestals',navy)
+group('11   Heat loop • solid route symbols')
+item('Bypass and pump',navy,rod((X+60,-225,126),(X+60,-115,126),48))
+item('Pump impeller cap',hot,rod((X+60,-238,126),(X+60,-225,126),34))
+for j in (0,1):
+    y=-120-70*j
+    item('HX feed' if j==0 else 'HX return',hot,path([(400,-435,220+150*j),(470+40*j,-435,220+150*j),(470+40*j,y,220+150*j),(470+40*j,y,126),(X+60,y,126)],7))
+    q=A.Rotation(V(1,0,0),tilt).multVec(V((-1 if not j else 1)*(W/2-37),0,23))+V(C,-160,855)
+    u=X-45-24*j
+    item(['Collector cold leg','Collector hot leg'][j],hot,path([tuple(q),(q.x,q.y,753+16*j),(u,q.y,753+16*j),(u,y,753+16*j),(u,y,126),(X+60,y,126)],7))
+    for z in (343,582):
+        item('Sleeve branch',hot,rod((u,y,z),(C-130,y,z),6))
+        item('Thermal selector',gold if z==343 else navy,rod((X+22,y,z),(X+40,y,z),10))
+group('12   Air direction • hide for assembly')
+for y,sign in [(-430,1),(55,1)]:
+    item('Air in' if y<0 else 'Treated air out',blue,[rod((C,y,582),(C,y+48,582),5),P.makeCone(13,0,24,V(C,y+48,582),V(0,1,0))])
+d.recompute()
+if A.GuiUp:
+    import FreeCADGui as Gui
+    view=Gui.activeDocument().activeView()
+    view.setCameraOrientation(A.Rotation(V(),V(0,0,1),V(.36,-1,.42),'ZYX'))
+    view.fitAll()

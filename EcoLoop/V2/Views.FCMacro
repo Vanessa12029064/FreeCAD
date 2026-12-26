@@ -1,0 +1,43 @@
+"""Run on V2. Changes visibility and placements for presentation only."""
+import FreeCAD as A
+from math import radians
+doc=A.ActiveDocument
+parts=[o for o in doc.Objects if hasattr(o,'Finish')]
+if not hasattr(doc,'Design') or not parts: raise ValueError('Open V2')
+choices=['Cutaway','Assembled','Exploded','HR00 baseline','HR01 lateral','HR02 upper','HR03 downstream']
+if A.GuiUp:
+    import FreeCADGui as Gui
+    from PySide import QtGui
+    mode,ok=QtGui.QInputDialog.getItem(None,'EcoLoop V2','Presentation',choices,0,False)
+    if not ok:mode=None
+if mode:
+    doc.openTransaction('EcoLoop display')
+    for o in parts:
+        if 'Home' not in o.PropertiesList:
+            o.addProperty('App::PropertyVector','Home','Display')
+            o.Home=o.Placement.Base
+        code=o.InList[0].Label[:2]
+        visible=not o.Skin or mode in choices[1:3]
+        offset=A.Vector()
+        if mode=='Exploded':offset=o.Explode
+        if code=='12':visible=mode=='Cutaway'
+        if mode.startswith('HR'):
+            if code=='10':
+                visible=mode!=choices[3] and not (mode==choices[5] and o.Label=='Pedestals')
+                if mode==choices[5]:offset=A.Vector(-420,0,395)
+                if mode==choices[6]:offset=A.Vector(0,-300,0)
+            if o.Label in ['HX feed','HX return'] and mode!=choices[4]:visible=False
+        pos=o.Placement
+        pos.Base=o.Home+offset
+        o.Placement=pos
+        o.Visibility=visible
+        if A.GuiUp:
+            o.ViewObject.ShapeColor=tuple(int(o.Finish[j:j+2],16)/255 for j in (0,2,4))
+            o.ViewObject.Transparency=o.OpacityLoss
+            o.ViewObject.DisplayMode='Shaded'
+    doc.recompute()
+    doc.commitTransaction()
+    if A.GuiUp:
+        view=Gui.activeDocument().activeView()
+        view.setCameraOrientation(A.Rotation(A.Vector(),A.Vector(0,0,1),A.Vector(.95 if mode=='Exploded' else .28,-1,.42),'ZYX'))
+        view.fitAll()

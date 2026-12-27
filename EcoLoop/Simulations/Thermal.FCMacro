@@ -1,0 +1,48 @@
+# Select EcoLoop V2 and execute once. The output is an independent live worksheet.
+import FreeCAD as App
+source=App.ActiveDocument
+if not source or not source.getObjectsByLabel("Absorber"):
+    raise ValueError("Activate EcoLoop V2 first")
+# Largest face of the flat plate, mm² to m². Independent of orientation.
+area=max(f.Area for f in source.getObjectsByLabel("Absorber")[0].Shape.Faces)/1e6
+doc=App.newDocument("EcoLoopHeat")
+s=doc.addObject("Spreadsheet::Sheet","Thermal")
+def put(row,*values):
+    for col,val in zip('ABCDE',values):
+        s.set(col+str(row),str(val))
+for col,width in zip('ABCDE',[215,135,135,135,325]):
+    s.setColumnWidth(col,width)
+put(1,'EcoLoop | Warm-up','Inputs','Units','','Illustrative assumptions only')
+for row,(label,value,unit,note) in enumerate([
+    ('Absorber area',round(area,7),'m^2','Snapshot from V2 plate geometry'),
+    ('Sun on tilted surface',600,'W/m^2','Constant for one hour'),
+    ('Solar gain fraction',0.65,'fraction','Before system heat loss, 0 to 1'),
+    ('Ambient and start',35,'deg C','Initial uniform temperature'),
+    ('AC exhaust',50,'deg C','Constant effective source temperature'),
+    ('Recovery conductance',4,'W/K','Set to zero to disable recovery'),
+    ('Loss conductance',2,'W/K','Whole loop including collector'),
+    ('Thermal capacity',6000,'J/K','Combined bed, fluid and hardware'),
+    ('Comparison target',65,'deg C','Example only, no sorbent specified')],2):
+    put(row,label,value,unit,'',note)
+put(11,'Solar gain','=B2*B3*B4','W')
+put(12,'After 60 minutes','Solar only','AC only','Combined','All temperatures in deg C')
+put(13,'Target margin','=B75-B10','=C75-B10','=D75-B10','Negative means below target')
+put(14,'Minutes','Solar only','AC only','Combined','AC input to combined case (W)')
+put(15,0,'=B5','=B5','=B5','=B7*max(0; B6-D15)')
+# Forward Euler. Heat input minus losses in watts, times 60 seconds,
+# divided by J/K gives the temperature change. Bypass a colder AC source.
+for n in range(16,76):
+    p=n-1
+    put(n,n-15,f'=B{p}+60*(B11-B8*(B{p}-B5))/B9',
+        f'=C{p}+60*(B7*max(0; B6-C{p})-B8*(C{p}-B5))/B9',
+        f'=D{p}+60*(B11+E{p}-B8*(D{p}-B5))/B9',f'=B7*max(0; B6-D{n})')
+for row in (1,12,14,75):
+    s.setBackground('A%d:E%d'%(row,row),(0.10,0.27,0.36))
+    s.setForeground('A%d:E%d'%(row,row),(1.,1.,1.))
+    s.setStyle('A%d:E%d'%(row,row),'bold','add')
+s.setBackground('B2:B10',(1.,.88,.55))
+s.setForeground('B2:B10',(.12,.18,.22))
+doc.recompute()
+if App.GuiUp:
+    import FreeCADGui as Gui
+    Gui.activeDocument().setEdit(s.Name)

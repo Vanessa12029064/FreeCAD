@@ -1,0 +1,20 @@
+"""Run in the cutaway view. All measurements are in mm."""
+import FreeCAD as A
+def check(doc):
+    parts=[o for o in doc.Objects if hasattr(o,'Finish')]
+    assert hasattr(doc,'Research'), 'Open EcoLoop V3'
+    assert all(o.Shape.isValid() for o in parts if o.Name!='ACReference'), 'Invalid feature'
+    for tag in 'AB':
+        sheets=[o for o in parts if o.Label.startswith(tag+' • PEI')]
+        if sheets:
+            bounds=sorted([o.Shape.BoundBox for o in sheets],key=lambda b:b.ZMin)
+            assert min(b.ZMin-a.ZMax for a,b in zip(bounds,bounds[1:]))>0
+            area=sum(2*b.XLength*b.YLength for b in bounds)/1e6
+            assert abs(area-float(doc.Research.get('C10')))<.00001
+            assert all(o.PEIwtPercent==int(float(doc.Design.get('B7'))) for o in sheets)
+        else:
+            cores=[o for o in parts if o.Label.startswith(tag+' •') and 'open cells' in o.Label]
+            assert len(cores)==1 and len(cores[0].Shape.Faces)==6+6*int(cores[0].Label.split()[2])
+    assert len(doc.getObjectsByLabel('Perforated fins')[0].Shape.Solids)==int(float(doc.Research.get('B13')))
+    return str(len(parts)-1)+' valid retrofit features. Drawer geometry and fin counts checked.'
+A.Console.PrintMessage(check(A.ActiveDocument)+'\n')

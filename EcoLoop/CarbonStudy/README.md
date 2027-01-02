@@ -27,3 +27,7 @@ The CAD trial's upright and cross-rail solids sum to 2.967 L or about 8.01 kg if
 At the factory gate compare verified additional carbon retained in the materials with all upstream and assembly emissions. Record waste diverted separately. For a lifetime comparison subtract electricity, additional AC load, replacement, transport, CO₂ handling and final disposal emissions, including any release of previously credited carbon. Use an existing AC without the retrofit as the baseline. Avoided refrigerant emissions are separate from carbon removal.
 
 budget.csv assumes 900 ten-hour days over five years. Values are illustrative thresholds, not Dallas measurements. Other lifecycle emissions include all non-operating-electricity burdens net of eligible material storage. Example: 50 g durably stored per day gives 45 kg over five years. A 20 kg other footprint leaves 25 kg for electricity. At 0.4 kg CO₂e/kWh, an average additional 6.94 W over operating hours cancels that remainder. Include standby energy. Negative thresholds mean no nonnegative power works. Replace assumptions with verified data before making environmental claims.
+
+## Interactive comparison
+
+Open Carbon_Trial_28.FCStd and double-click Compare. Yellow B7 and C7 are assumed percentages. Try 10 and 11. C9 gives the estimated hourly difference if those fractions hold, C10 the trial fraction needed to tie. Values above 100% are infeasible. This is a sensitivity exercise, not an adsorption measurement. Rebuilding with BuildPosition creates a new geometry document without this comparison sheet.

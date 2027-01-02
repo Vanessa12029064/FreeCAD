@@ -1,0 +1,24 @@
+# Visibility only. No geometry or file changes are saved automatically.
+import FreeCAD as App, FreeCADGui as Gui
+from PySide import QtGui
+doc=App.ActiveDocument
+if not hasattr(doc,'FlowStudy'):
+    raise ValueError('Open EcoLoop_Flow first')
+choices=['Air path','Outer panels','Cartridge cutaway','Sensor locations','Condenser alone']
+choice,ok=QtGui.QInputDialog.getItem(None,'EcoLoop','Show',choices,0,False)
+if ok:
+    index=choices.index(choice)
+    for obj in doc.Objects:
+        if not hasattr(obj,'Finish'): continue
+        group=int(obj.InList[0].Label[:2])
+        show=not obj.Skin
+        if index==1:show=group!=12
+        if index==2:show=show and group not in (10,12,13,14) and not (group in (5,6) and obj.Explode.y<0)
+        if index==3:show=group in (1,10,13)
+        if index==4:show=group==1
+        obj.Visibility=show
+        obj.ViewObject.ShapeColor=tuple(int(obj.Finish[j:j+2],16)/255 for j in (0,2,4))
+        obj.ViewObject.Transparency=obj.OpacityLoss
+    view=Gui.activeDocument().activeView()
+    view.setCameraOrientation(App.Rotation(App.Vector(),App.Vector(0,0,1),App.Vector(.28,-1,.43),'ZYX'))
+    view.fitAll()

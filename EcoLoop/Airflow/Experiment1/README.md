@@ -13,3 +13,11 @@ Each local loss is K times half the density times squared speed. Trial K values 
 Sheet friction assumes fully developed laminar flow between smooth plates, with pressure drop 12 × viscosity × length × channel speed / gap². Check entry_length_mm against 120 mm. Longer entry lengths mean the approximation can understate losses. Filter, probe, valve, transition and other duct losses are incomplete or omitted. Sheet area counts two faces only. The model cannot establish CO₂ uptake, detection time, energy savings or a safe diversion fraction.
 
 Next obtain a fan pressure-flow curve and a discharge velocity profile for a specific condenser. Compare bare and ducted condenser operating points with a coupled flow model before claiming any AC impact. Document AI assistance in code generation and independently check assumptions.
+
+## Pressure and alignment check
+
+Run python requirements_flow.py next to airflow.py. Add --plot with matplotlib installed to redraw Alignment.png. This does not move CAD parts.
+
+pressure_targets.csv inverts the trial pressure model at 10, 20 and 30 L/s. Local speed equivalents use sqrt(2 × pressure / (density × recovery fraction)) at hypothetical 100% and 50% conversion of incident dynamic pressure to available head, before modeled losses. These assume a uniform incoming stream at ambient static pressure. Real pressure recovery, fan curve, wind and velocity field are unknown. Do not use the speeds as AC ratings.
+
+alignment.csv projects the 140 × 170 mm mouth onto concentric circular edges in the upright condenser CAD at x = −172.5 and z = 279.9 mm. Radii 182.5, 185 and 196 mm bound several modeled rings, not a measured jet. The mouth is at y = −400 mm, roughly 100 mm ahead of the front ring. Air may spread or swirl. Compare both the percentage of the mouth overlapping the disk and the percentage of the disk covered. No flow fraction or loss of cooling follows from those areas. Position changes are mathematical comparisons only. Recheck duct path and sensor clearance before adopting any offset.
